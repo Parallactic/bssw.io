@@ -35,6 +35,13 @@ class Rebuild < ApplicationRecord
     record_errors(File.basename(full_name), e)
   end
 
+  # Collected in memory during the import (one UPDATE per file was slow);
+  # written once by RebuildStatus.complete.
+  def processed_files_html
+    items = Array(processed_files).compact.map { |path| "<li>#{ERB::Util.h(path)}</li>" }
+    "<ul>#{items.join}</ul>"
+  end
+
   def record_errors(file_name, error)
     update(errors_encountered:
              "#{errors_encountered}

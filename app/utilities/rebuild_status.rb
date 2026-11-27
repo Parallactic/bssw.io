@@ -55,8 +55,7 @@ class RebuildStatus < ApplicationRecord
 
     rebuild.clean(file_path)
 
-    rebuild.update(files_processed: "<ul>#{rebuild.files_processed}</ul>",
-                   ended_at: Time.zone.now)
+    rebuild.update(files_processed: rebuild.processed_files_html, ended_at: Time.zone.now)
     first.update(display_rebuild_id: rebuild.id, in_progress_rebuild_id: nil)
   end
 end
