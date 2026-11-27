@@ -110,25 +110,23 @@ RSpec.describe ResourcesController, type: :controller do
       result
     end
 
-    it 'searches' do
-      resource = FactoryBot.create(:resource, publish: true, type: 'Resource',
-                                              rebuild_id: RebuildStatus.displayed_rebuild.id)
+    describe 'with indexed items' do
+      let(:displayed_id) { RebuildStatus.displayed_rebuild.id }
+      let!(:resource) { FactoryBot.create(:resource, publish: true, type: 'Resource', rebuild_id: displayed_id) }
 
-      timed('create resources') do
-        FactoryBot.create(:resource, publish: true, type: 'Resource',
-                                     rebuild_id: RebuildStatus.displayed_rebuild.id)
-        FactoryBot.create(:author, publish: true, first_name: "#{resource.name} auth",
-                                   rebuild_id: RebuildStatus.displayed_rebuild.id)
-        FactoryBot.create(:page, publish: true, name: "#{resource.name} page",
-                                 rebuild_id: RebuildStatus.displayed_rebuild.id)
+      before do
+        timed('create resources') do
+          FactoryBot.create(:resource, publish: true, type: 'Resource', rebuild_id: displayed_id)
+          FactoryBot.create(:author, publish: true, first_name: "#{resource.name} auth", rebuild_id: displayed_id)
+          FactoryBot.create(:page, publish: true, name: "#{resource.name} page", rebuild_id: displayed_id)
+        end
+        timed('reindex') { SearchResult.algolia_reindex!(1000, true) }
       end
-      timed('reindex') do
-        SearchResult.algolia_reindex!(1000, true)
+
+      it 'searches' do
+        timed('request') { get :search, params: { search_string: resource.name } }
+        expect(assigns(:resources)).to include(resource)
       end
-      timed('request') do
-        get :search, params: { search_string: resource.name }
-      end
-      expect(assigns(:resources)).to include(resource)
     end
 
     describe 'finds fellows' do

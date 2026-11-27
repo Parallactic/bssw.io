@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'rails_helper'
 
 RSpec.describe MarkdownUtility, type: :model do
@@ -7,7 +9,7 @@ RSpec.describe MarkdownUtility, type: :model do
     end
   end
 
-  describe '.update_link' do
+  describe '.update_link', :aggregate_failures do
     before { allow(described_class).to receive(:resolve_link).with('/a').and_return('/x') }
 
     it 'resolves every time outside a cache block' do

@@ -19,8 +19,8 @@ RSpec.describe BlogPostsController, type: :controller do
   describe 'preview' do
     it 'sets the preview val' do
       FactoryBot.create(:page, name: 'BSSw Blog', rebuild_id: rebuild.id)
-      @request.env['HTTP_AUTHORIZATION'] = credentials
-      @request.host = 'preview.bssw.io'
+      request.env['HTTP_AUTHORIZATION'] = credentials
+      request.host = 'preview.bssw.io'
       get :index
       expect(session[:preview]).to be true
     end

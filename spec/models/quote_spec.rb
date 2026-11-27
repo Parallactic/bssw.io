@@ -5,7 +5,7 @@ require 'rails_helper'
 RSpec.describe Quote, type: :model do
   let(:content) { "- Foo --bar \n- baz --ban" }
 
-  before(:all) do
+  before do
     r = Rebuild.create
     RebuildStatus.create
     RebuildStatus.first.update(in_progress_rebuild_id: r.id)

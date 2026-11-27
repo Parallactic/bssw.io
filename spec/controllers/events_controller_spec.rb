@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-# frozen_string_literal: true
-
 require 'rails_helper'
 
 RSpec.describe EventsController, type: :controller do
@@ -34,16 +32,22 @@ RSpec.describe EventsController, type: :controller do
         FactoryBot.create(:page, name: 'Past Events', rebuild_id: rebuild.id)
       end
 
-      it 'shows past by page' do
-        26.times do
+      def create_past_events(count)
+        count.times do
           event = FactoryBot.create(:event, publish: true, rebuild_id: rebuild.id)
           date = FactoryBot.create(:additional_date, label: 'Party Date', event_id: event.id)
           FactoryBot.create(:additional_date_value, additional_date: date, date: 1.week.ago)
         end
+      end
 
+      it 'shows 25 past events on the first page' do
+        create_past_events(26)
         get :index, params: { past: true, page: 1 }
         expect(assigns(:events).to_a.size).to eq 25
+      end
 
+      it 'shows more past events after Load More' do
+        create_past_events(26)
         get :index, params: { past: true, page: 2 }
         expect(assigns(:events).to_a.size).to be > 25
       end
@@ -80,46 +84,41 @@ RSpec.describe EventsController, type: :controller do
   end
 
   describe 'get show' do
-    it 'shows an event' do
-      event = FactoryBot.create(:event, publish: true, rebuild_id: rebuild.id)
+    let(:event) { FactoryBot.create(:event, publish: true, rebuild_id: rebuild.id) }
+    let(:june_first) { Time.zone.today.change(month: 6, day: 1) }
+    let(:ranged_event) do
+      FactoryBot.create(:event, rebuild_id: rebuild.id, additional_dates: [
+                          build_date('Start Date', june_first),
+                          build_date('End Date', june_first.change(day: 10)),
+                          build_date('Other Date', 1.week.from_now)
+                        ])
+    end
+
+    def add_dates(event)
       AdditionalDate.make_date('Submission Date', 1.week.from_now.to_s, event)
       AdditionalDate.make_date('Party Date', 2.weeks.from_now.to_s, event)
+    end
+
+    def build_date(label, date)
+      FactoryBot.build(:additional_date, label:,
+                                         additional_date_values: [FactoryBot.build(:additional_date_value, date:)])
+    end
+
+    it 'shows an event' do
+      add_dates(event)
       get :show, params: { id: event }
       expect(response.body).to match('Party')
     end
 
     it 'shows an event without end date' do
-      event = FactoryBot.create(:event, publish: true, rebuild_id: rebuild.id)
       event.additional_dates.select { |d| d.label == 'End Date' }.each(&:destroy)
-      AdditionalDate.make_date('Submission Date', 1.week.from_now.to_s, event)
-      AdditionalDate.make_date('Party Date', 2.weeks.from_now.to_s, event)
+      add_dates(event)
       get :show, params: { id: event }
       expect(response.body).to match('Party')
     end
 
     it 'shows an event with a different date range' do
-      event = FactoryBot.create(:event,
-                                additional_dates: [
-                                  FactoryBot.build(:additional_date,
-                                                   label: 'Start Date',
-                                                   additional_date_values:
-                                                     [FactoryBot.build(:additional_date_value,
-                                                                       date: Time.zone.today.change(
-                                                                         month: 6, day: 1
-                                                                       ))]),
-                                  FactoryBot.build(:additional_date,
-                                                   label: 'End Date',
-                                                   additional_date_values:
-                                                     [FactoryBot.build(:additional_date_value,
-                                                                       date: Time.zone.today.change(month: 6,
-                                                                                                    day: 10))]),
-                                  FactoryBot.build(:additional_date,
-                                                   label: 'Other Date',
-                                                   additional_date_values:
-                                                     [FactoryBot.build(:additional_date_value, date: 1.week.from_now)])
-                                ],
-                                rebuild_id: rebuild.id)
-      get :show, params: { id: event }
+      get :show, params: { id: ranged_event }
       expect(response.body).to include('Other')
     end
   end

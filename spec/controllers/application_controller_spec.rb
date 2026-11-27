@@ -29,7 +29,7 @@ RSpec.describe ApplicationController, type: :controller do
       expect(response).to have_http_status(:not_found)
     end
 
-    it 'logs and renders a 500 for unexpected errors' do
+    it 'logs and renders a 500 for unexpected errors', :aggregate_failures do
       allow(controller.logger).to receive(:error)
       get :boom
       expect(response).to have_http_status(:internal_server_error)

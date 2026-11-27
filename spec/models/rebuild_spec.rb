@@ -4,22 +4,20 @@ require 'rails_helper'
 
 RSpec.describe Rebuild, type: :model do
   describe '#record_errors' do
+    let(:rebuild) { described_class.create! }
+    let(:error) do
+      raise StandardError, 'bad file'
+    rescue StandardError => e
+      e # raised, so it has a backtrace
+    end
+
     it 'appends the file name, message and backtrace to errors_encountered' do
-      rebuild = described_class.create!
-      error = begin
-        raise StandardError, 'bad file'
-      rescue StandardError => e
-        e # raised, so it has a backtrace
-      end
-
       rebuild.send(:record_errors, 'foo.md', error)
-
       expect(rebuild.reload.errors_encountered).to include('foo.md', 'bad file')
     end
 
     describe '#process_file' do
-      it 'records the error and carries on when a file fails to process' do
-        rebuild = described_class.create!
+      it 'records the error and carries on when a file fails to process', :aggregate_failures do
         file = double(full_name: 'repo/Articles/Foo.md', read: '')
         allow(rebuild).to receive(:process_path).and_raise(StandardError, 'bad file')
 

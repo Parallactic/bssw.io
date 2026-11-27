@@ -32,8 +32,13 @@ RSpec.describe RebuildsController, type: :request do
         'c++' => 1 }
     end
 
-    describe 'post import' do
-      before(:all) do
+    # the import takes a long time, so it runs once (before(:all)) and each example checks part of
+    # the result; :aggregate_failures reports every failed expectation in an example, not just the first
+    describe 'post import', :aggregate_failures do
+      let(:topic) { Topic.displayed.find_by(slug: topic_slug) }
+      let(:what_is) { SearchResult.displayed.find(what_is_slug) }
+
+      before(:all) do # rubocop:disable RSpec/BeforeAfterAll
         username = Rails.application.credentials[:import][:name]
         pw = Rails.application.credentials[:import][:password]
         require 'stackprof'
@@ -83,14 +88,10 @@ RSpec.describe RebuildsController, type: :request do
       end
 
       it 'does topics and searches' do
-        topic = Topic.displayed.where(slug: topic_slug).first
-        wi = SearchResult.displayed.find(what_is_slug)
-        expect(wi.topics).to include topic
-        expect(topic.site_items).to include wi
+        expect(what_is.topics).to include topic
+        expect(topic.site_items).to include what_is
         expect(topic.site_items).to include SiteItem.displayed.find_by(slug: how_to_slug)
-        expect(topic.category).to eq Category.displayed.find_by(
-          name: category_name
-        )
+        expect(topic.category).to eq Category.displayed.find_by(name: category_name)
       end
 
       it 'finds fellows' do
@@ -204,16 +205,13 @@ RSpec.describe RebuildsController, type: :request do
     end
 
     describe 'no double rebuilds' do
+      before do
+        build = Rebuild.create(started_at: 1.minute.ago, ended_at: nil)
+        RebuildStatus.first.update(in_progress_rebuild_id: build.id)
+      end
+
       it 'can check rebuilds' do
-        username = Rails.application.credentials[:import][:name]
-        pw = Rails.application.credentials[:import][:password]
-        build = Rebuild.create(
-          started_at: 1.minute.ago, ended_at: nil
-        )
-        RebuildStatus.first.update(
-          in_progress_rebuild_id: build.id
-        )
-        post '/rebuilds/import', headers: { 'HTTP_AUTHORIZATION' => ActionController::HttpAuthentication::Basic.encode_credentials(username, pw) }
+        post '/rebuilds/import', headers: { 'HTTP_AUTHORIZATION' => credentials }
         expect(response).to redirect_to('/rebuilds')
       end
     end
@@ -224,13 +222,11 @@ RSpec.describe RebuildsController, type: :request do
       end
 
       it 'changes the current id' do
-        status = rs
-        new_r = Rebuild.create
-        puts "status #{rs.inspect} new #{new_r.inspect}"
+        new_rebuild = Rebuild.create
         expect do
-          post "/rebuilds/#{new_r.id}/make_displayed", headers: { 'HTTP_AUTHORIZATION' => credentials }
-          status.reload
-        end.to change(status, :display_rebuild_id)
+          post "/rebuilds/#{new_rebuild.id}/make_displayed", headers: { 'HTTP_AUTHORIZATION' => credentials }
+          rs.reload
+        end.to change(rs, :display_rebuild_id)
       end
     end
   end
