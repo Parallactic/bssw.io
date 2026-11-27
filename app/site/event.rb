@@ -6,23 +6,24 @@ class Event < SiteItem
   has_many :additional_dates, dependent: :destroy, inverse_of: :event
   has_many :additional_date_values, -> { order(date: :asc) }, through: :additional_dates
 
-  scope :past, lambda {
-    dates = AdditionalDateValue.joins(:additional_date)
-                               .where('additional_date_values.date < ?', Time.zone.today)
-                               .group('additional_dates.event_id')
-                               .select('additional_dates.event_id, MAX(additional_date_values.date) AS sort_date')
-    joins("INNER JOIN (#{dates.to_sql}) event_dates ON event_dates.event_id = #{quoted_table_name}.id")
-      .order(Arel.sql("event_dates.sort_date DESC, #{quoted_table_name}.id DESC"))
-  }
+  DATE_MARKERS = ['Date', ' date', 'Deadline', '[date]', 'deadline'].freeze
 
-  scope :upcoming, lambda {
+  # past: events with a date before today, most recent first
+  # upcoming: events with a date today or later, soonest first
+  scope :past, -> { by_date('<', 'MAX', 'DESC') }
+  scope :upcoming, -> { by_date('>=', 'MIN', 'ASC') }
+
+  # One row per event (so LIMIT/pagination counts events, not dates), sorted by
+  # the event's latest (MAX) or earliest (MIN) date on that side of today.
+  def self.by_date(comparison, aggregate, direction)
+    sort_date = "#{aggregate}(additional_date_values.date) AS sort_date"
     dates = AdditionalDateValue.joins(:additional_date)
-                               .where('additional_date_values.date >= ?', Time.zone.today)
+                               .where("additional_date_values.date #{comparison} ?", Time.zone.today)
                                .group('additional_dates.event_id')
-                               .select('additional_dates.event_id, MIN(additional_date_values.date) AS sort_date')
+                               .select("additional_dates.event_id, #{sort_date}")
     joins("INNER JOIN (#{dates.to_sql}) event_dates ON event_dates.event_id = #{quoted_table_name}.id")
-      .order(Arel.sql("event_dates.sort_date ASC, #{quoted_table_name}.id ASC"))
-  }
+      .order(Arel.sql("event_dates.sort_date #{direction}, #{quoted_table_name}.id #{direction}"))
+  end
 
   def next_date
     all_date_values.select { |v| v.date && v.date >= Time.zone.today }.min_by(&:date)
@@ -35,35 +36,12 @@ class Event < SiteItem
                     .max_by(&:date)
   end
 
-  def start_date
-    if additional_dates.loaded?
-      additional_dates.find { |d| d.label.include?('Start ') }
-    else
-      additional_dates.where('label LIKE ?', '%Start %').first
-    end
-  end
-
-  def end_date
-    if additional_dates.loaded?
-      additional_dates.find { |d| d.label.include?('End ') }
-    else
-      additional_dates.where('label LIKE ?', '%End %').first
-    end
-  end
-
-  # def start_date
-  #   additional_dates.find { |d| d.label.include?('Start ') }
-  #   #    additional_dates.where('label LIKE ?', '%Start %').first
-  # end
+  def start_date = labeled_date('Start ')
+  def end_date = labeled_date('End ')
 
   def start_at
     start_date.try(:additional_date_values).try(:first).try(:date)
   end
-
-  # def end_date
-  #   additional_dates.find { |d| d.label.include?('End ') }
-  #   #    additional_dates.where('label LIKE ?', '%End %').first
-  # end
 
   def end_at
     end_date.try(:additional_date_values).try(:first).try(:date)
@@ -77,12 +55,18 @@ class Event < SiteItem
   end
 
   def special_additional_dates
-    additional_date_values.where('additional_date_id in (?)',
-                                 additional_dates.where('label not LIKE ?', '%Start %').where('label not LIKE ?',
-                                                                                              '%End %').map(&:id))
+    ids = additional_dates.where.not('label LIKE ?', '%Start %').where.not('label LIKE ?', '%End %').ids
+    additional_date_values.where(additional_date_id: ids)
   end
 
   private
+
+  # the Start/End date, from memory if the dates are already loaded (avoids a query per event)
+  def labeled_date(word)
+    return additional_dates.find { |d| d.label.include?(word) } if additional_dates.loaded?
+
+    additional_dates.where('label LIKE ?', "%#{word}%").first
+  end
 
   def update_details(doc)
     %w[location organizers].each do |method|
@@ -96,7 +80,12 @@ class Event < SiteItem
   end
 
   def do_website(node)
-    update(website_label: node.at('a').text, website: node.at('a')['href']) if node.at('a')
+    link = node.at('a')
+    if link
+      label = link.text.strip
+      label = nil if label.blank? || label == link['href'] || label.match?(%r{\A(https?:)?//|\Awww\.}i)
+      update(website_label: label, website: link['href'])
+    end
     node.try(:remove)
   end
 
@@ -111,11 +100,10 @@ class Event < SiteItem
   end
 
   def get_date_nodes(doc)
-    doc.at('ul').try(:css, "li:contains('Date')").to_a +
-      doc.at('ul').try(:css, "li:contains(' date')").to_a +
-      doc.at('ul').try(:css, "li:contains('Deadline')").to_a +
-      doc.at('ul').try(:css, "li:contains('[date]')").to_a +
-      doc.at('ul').try(:css, "li:contains('deadline')").to_a
+    list = doc.at('ul')
+    return [] unless list
+
+    DATE_MARKERS.flat_map { |marker| list.css("li:contains('#{marker}')").to_a }
   end
 
   def process_dates(date_text, label_text)

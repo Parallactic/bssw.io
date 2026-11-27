@@ -40,7 +40,7 @@ RSpec.describe Event, type: :model do
     expect(event.website).to eq 'https://example.com'
   end
 
-  it 'has a website' do
+  it 'has a website label' do
     expect(event.website_label).to eq 'link text'
   end
 
@@ -50,6 +50,11 @@ RSpec.describe Event, type: :model do
 
   it 'has an end time' do
     expect(event.end_at).to be > Time.zone.today
+  end
+
+  it 'uses the default label for a bare URL' do
+    event.parse_and_update("# Foo \n bar\n\n* Dates: December 3, #{Time.zone.today.year}\n\n* Website: https://example.com\n")
+    expect(event.website_label).to be_nil
   end
 
   it 'has a location' do
