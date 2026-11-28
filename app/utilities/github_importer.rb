@@ -36,19 +36,19 @@ class GithubImporter < ApplicationRecord
 
     Thread.current[:github_client] = Octokit::Client.new(access_token: token)
   end
-  # def self.github
-  #   Octokit::Client.new(access_token: Rails.application.credentials[:github][:token])
-  # end
+
+  # the GitHub repo the site content is imported from, e.g. "org/repo"
+  def self.content_repo
+    Rails.application.credentials[:github][:repo]
+  end
 
   # Returns a path to a private copy of the content archive; the rebuild
   # pipeline deletes that copy when it finishes. The archive for a given
   # commit never changes, so we keep the download and reuse it.
   def self.save_content(branch, rebuild)
-    Rails.logger.debug 'getting'
-    rebuild.update(commit_hash: github.commit(Rails.application.credentials[:github][:repo], branch)['sha'])
+    rebuild.update(commit_hash: github.commit(content_repo, branch)['sha'])
     file_path = Rails.root.join("tmp/repo-#{branch}-#{rebuild.commit_hash}-#{Time.now.to_i}.tar.gz").to_s
     FileUtils.cp(cached_archive(branch, rebuild.commit_hash), file_path)
-    Rails.logger.debug 'got'
     file_path
   end
 
@@ -73,37 +73,36 @@ class GithubImporter < ApplicationRecord
   def self.download_archive(sha, path)
     FileUtils.mkdir_p(path.dirname)
     partial = path.sub_ext(".#{Process.pid}.part")
-    stream_to_file(github.archive_link(Rails.application.credentials[:github][:repo], ref: sha), partial)
+    stream_to_file(github.archive_link(content_repo, ref: sha), partial)
     File.rename(partial, path)
   ensure
     FileUtils.rm_f(partial) if partial
   end
 
+  # (the archive URL carries a temporary GitHub token, so it isn't printed)
   def self.stream_to_file(url, file_path)
     uri = URI(url)
     Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https',
                                         open_timeout: 30, read_timeout: 60) do |http|
-      puts uri
       http.request_get(uri) do |res|
         res.value # raises unless 2xx
         print "Status: #{res.code}, size: #{res['content-length'].to_i / 1_000_000} MB"
-        total = 0
-        File.open(file_path, 'wb') do |f|
-          res.read_body do |chunk|
-            f.write(chunk)
-            total += chunk.size
-            print "\r#{total / 1_000_000} MB"
-          end
-        end
+        write_body(res, file_path)
       end
     end
   end
 
-  # def self.agent
-  #   agent = Mechanize.new
-  #   agent.pluggable_parser.default = Mechanize::Download
-  #   agent
-  # end
+  # streams the response to disk in chunks, printing progress in MB
+  def self.write_body(res, file_path)
+    total = 0
+    File.open(file_path, 'wb') do |f|
+      res.read_body do |chunk|
+        f.write(chunk)
+        total += chunk.size
+        print "\r#{total / 1_000_000} MB"
+      end
+    end
+  end
 
   def self.tar_extract(file_path, &block)
     Zlib::GzipReader.open(file_path) do |gz|

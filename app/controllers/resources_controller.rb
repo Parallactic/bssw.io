@@ -17,11 +17,9 @@ class ResourcesController < ApplicationController
   end
 
   def show
-    @resource = scoped_resources.find_by(slug: params[:id])
-    @resource ||= scoped_resources.find(params[:id])
-    redirect_to "/pages/#{@resource.slug}" if @resource.is_a?(Page)
-    redirect_to "/events/#{@resource.slug}" if @resource.is_a?(Event)
-    redirect_to "/blog_posts/#{@resource.slug}" if @resource.is_a?(BlogPost)
+    @resource = scoped_resources.find_by(slug: params[:id]) || scoped_resources.find(params[:id])
+    path = own_page_path(@resource)
+    redirect_to path if path
   end
 
   def index
@@ -53,6 +51,16 @@ class ResourcesController < ApplicationController
   end
 
   private
+
+  # filters, in the order that decides session[:path] when more than one is given
+  FILTER_KINDS = %w[topic category author track].freeze
+
+  # pages, events and blog posts have their own URLs; /items/<slug> redirects there
+  def own_page_path(resource)
+    prefix = { Page => 'pages', Event => 'events', BlogPost => 'blog_posts' }
+             .find { |klass, _| resource.is_a?(klass) }&.last
+    "/#{prefix}/#{resource.slug}" if prefix
+  end
 
   def populate_resources
     set_filters
@@ -90,23 +98,22 @@ class ResourcesController < ApplicationController
     @latest = params[:recent].to_s == 'true'
   end
 
+  # sets @topic / @category / @author / @track from the params, and remembers the first one
+  # (in FILTER_KINDS order) in session[:path] for the breadcrumb
   def set_associations
-    %w[category topic author track].each do |kind|
-      if params[kind.to_sym]
-        instance_variable_set("@#{kind}",
-                              kind.classify.constantize.displayed.find(params[kind.to_sym]))
-      end
-    end
+    FILTER_KINDS.each do |kind|
+      next unless params[kind]
 
-    session[:path] = if @topic
-                       { 'slug' => @topic.slug, 'name' => @topic.name, 'method' => 'topic' }
-                     elsif @category
-                       { 'slug' => @category.slug, 'name' => @category.name, 'method' => 'category' }
-                     elsif @author
-                       { 'slug' => @author.slug, 'name' => @author.name,
-                         'method' => 'author' }
-                     elsif @track
-                       { 'slug' => @track.slug, 'name' => @track.name, 'method' => 'track' }
-                     end
+      instance_variable_set("@#{kind}", kind.classify.constantize.displayed.find(params[kind]))
+    end
+    session[:path] = filter_breadcrumb
+  end
+
+  def filter_breadcrumb
+    kind = FILTER_KINDS.find { |k| instance_variable_get("@#{k}") }
+    return unless kind
+
+    item = instance_variable_get("@#{kind}")
+    { 'slug' => item.slug, 'name' => item.name, 'method' => kind }
   end
 end

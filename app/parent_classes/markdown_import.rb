@@ -13,25 +13,19 @@ class MarkdownImport < GithubImport
     return if content.blank?
 
     doc = Nokogiri::HTML.parse(content, nil, 'UTF-8')
-
     MarkdownUtility.update_links(doc)
-
     MarkdownUtility.update_images(doc)
-
     html = doc.to_html.to_s
-    Rails.logger.debug ">>> rewrite #{self.class.name} id=#{id} rebuild_id=#{rebuild_id} imgs=#{doc.css('img').size}"
-    #    content = html
     update!(content: html) unless content == html
   end
 
+  # metadata lives in HTML comments like <!--- Topics: Foo, Bar ---> ; split into
+  # alternating key/value strings for update_associates
   def update_taxonomy(doc, rebuild)
-    comments = doc.xpath('//comment()') if doc
-    vals = comments.map { |comment| comment.text.split(/:|\n/) }.flatten
-    array = vals.each do |val|
-      val.strip || val
-    end - ['-']
-    array.delete_if(&:blank?)
-    update_associates(array, rebuild)
+    return unless doc
+
+    vals = doc.xpath('//comment()').flat_map { |comment| comment.text.split(/:|\n/) }
+    update_associates((vals - ['-']).reject(&:blank?), rebuild)
   end
 
   def update_associates(array, _rebuild)
@@ -55,8 +49,7 @@ class MarkdownImport < GithubImport
   end
 
   def add_rss_update(val)
-    date = Chronic.parse(val)
-    update(rss_date: date)
+    update(rss_date: Chronic.parse(val))
   end
 
   def add_slug(val)
@@ -74,12 +67,7 @@ class MarkdownImport < GithubImport
   end
 
   def add_publish(val)
-    val = val.strip.downcase
-    if val.match('yes')
-      update(publish: true)
-    else
-      update(publish: false)
-    end
+    update(publish: val.strip.downcase.match?('yes'))
   end
 
   def add_pinned(val)
@@ -89,9 +77,7 @@ class MarkdownImport < GithubImport
   def update_date(doc)
     return unless has_attribute?('published_at')
 
-    node = doc.at("h4:contains('Publication date')")
-    node ||= doc.at("h4:contains('Publication Date')")
-    node ||= doc.at("h4:contains('publication date')")
+    node = doc.css('h4').find { |h| h.text.downcase.include?('publication date') }
     return unless node
 
     date = Chronic.parse(node.content.split(':').last)
@@ -106,14 +92,11 @@ class MarkdownImport < GithubImport
     update_published(rebuild)
   end
 
+  # no publication date in the file: use the date of its latest commit in the content repo
   def update_published(rebuild)
-    update(published_at:
-             GithubImporter.github.commits(
-               Rails.application.credentials[:github][:repo],
-               rebuild.content_branch,
-               path: "/#{path}",
-               per_page: 1
-             ).try(:first).try(:commit).try(:author).try(:date))
+    latest = GithubImporter.github.commits(GithubImporter.content_repo, rebuild.content_branch,
+                                           path: "/#{path}", per_page: 1).first
+    update(published_at: latest&.commit&.author&.date)
   end
 
   def add_topics(names)
@@ -129,8 +112,7 @@ class MarkdownImport < GithubImport
 
   def add_track(names)
     names.split(',').each do |name|
-      tracks << Track.from_name(name.strip.gsub(/^"/, '').gsub(/"$/, ''),
-                                rebuild_id)
+      tracks << Track.from_name(name.strip.delete_prefix('"').delete_suffix('"'), rebuild_id)
     end
   end
 
