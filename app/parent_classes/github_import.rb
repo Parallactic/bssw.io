@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# methods that apply to all the stuff imorted from gh...
+# methods that apply to all the stuff imported from GitHub
 class GithubImport < ApplicationRecord
   self.abstract_class = true
 
@@ -18,12 +18,16 @@ class GithubImport < ApplicationRecord
       dates(doc, rebuild)
       update_author(doc.at("h4:contains('Contributed')"), rebuild_id) unless is_a?(Page)
       update_taxonomy(doc, rebuild)
-
-      self.content = doc.css('body').to_s + "\n<!-- file path: #{path} -->"
-      self.name    = title_chunk.try(:strip)
-      save
+      store_body_and_name(doc, title_chunk)
     end
     print '/'
+  end
+
+  # what's left of the page (after the steps above removed their parts) becomes the content
+  def store_body_and_name(doc, title_chunk)
+    self.content = doc.css('body').to_s + "\n<!-- file path: #{path} -->"
+    self.name    = title_chunk.try(:strip)
+    save
   end
 
   def snippet

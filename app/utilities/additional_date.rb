@@ -7,14 +7,15 @@ class AdditionalDate < ApplicationRecord
 
   include Dateable
 
+  # dates: one or more dates separated by ";". A Start/End date replaces the existing one;
+  # a "[date]" marker in the label is dropped.
   def self.make_date(label_text, dates, event)
     event.save
 
-    if label_text.match('Start ') || label_text.match('End ')
+    if label_text.include?('Start ') || label_text.include?('End ')
       event.additional_dates.where(label: label_text).find_each(&:delete)
     end
-    label_text = label_text.gsub('[date]', '').strip if label_text.match('[date]')
-    date = create(label: label_text, event:)
+    date = create(label: label_text.gsub('[date]', '').strip, event:)
     dates.split(';').each do |datetime|
       date.additional_date_values << AdditionalDateValue.new(date: Chronic.parse(datetime).try(:to_date))
     end
