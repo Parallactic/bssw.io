@@ -29,7 +29,8 @@ class SiteItem < SearchResult
     if authors.empty?
       'BSSw Community'
     else
-      contributions.map(&:link).to_sentence.html_safe
+      # the view helper's to_sentence escapes each piece and returns safe HTML
+      ActionController::Base.helpers.to_sentence(contributions.map(&:link))
     end
   end
 

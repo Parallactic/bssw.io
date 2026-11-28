@@ -61,14 +61,14 @@ class MarkdownUtility < ApplicationRecord
     end
   end
 
+  # child.content is plain text, but the replacement is parsed as HTML, so escape the text
+  # first; otherwise a "<" or "&" in the paragraph would be read as markup
   def self.replace_caption(child, caption, span)
-    regexp = Regexp.escape(caption.to_s)
     content = child.content
-    return unless content.match?(Regexp.new(regexp))
+    return unless content.include?(caption.to_s)
 
-    child.replace(
-      content.gsub(Regexp.new(regexp), span.to_xml.html_safe)
-    )
+    escaped = ERB::Util.html_escape(content).to_str
+    child.replace(escaped.gsub(ERB::Util.html_escape(caption.to_s).to_str) { span.to_xml })
   end
 
   def self.add_lightbox(img, src)
@@ -77,7 +77,7 @@ class MarkdownUtility < ApplicationRecord
     link = Nokogiri::XML::Node.new 'a', img.document
     link['href'] = big_src
     link['data-toggle'] = 'lightbox'
-    link.inner_html = img.to_xml.html_safe
+    link.inner_html = img.to_xml
     img.replace(link)
   end
 

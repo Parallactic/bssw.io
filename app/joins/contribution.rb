@@ -5,8 +5,9 @@ class Contribution < ApplicationRecord
   belongs_to :author, dependent: :destroy
   belongs_to :site_item, dependent: :destroy
 
+  # link_to escapes the display name (plain text from the markdown) and returns safe HTML
   def link
-    "<a class='author' href='/items?author=#{author.slug}'>#{display_name}</a>"
+    ActionController::Base.helpers.link_to(display_name, "/items?author=#{author.slug}", class: 'author')
   end
 
   def self.clean

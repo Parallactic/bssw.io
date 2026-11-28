@@ -92,11 +92,12 @@ module ApplicationHelper
     safe_join([start_date, '&ndash;'.html_safe, end_date])
   end
 
+  # the URL for the next "Load More" page: replace page=N, or add it
   def show_page(path, next_page)
     if path.match(/page/)
       path.gsub(/page.?\d+/, "page=#{next_page}")
     else
-      safe_join([path], "?&page=#{next_page}".html_safe)
+      "#{path}#{path.include?('?') ? '&' : '?'}page=#{next_page}"
     end
   end
 end
