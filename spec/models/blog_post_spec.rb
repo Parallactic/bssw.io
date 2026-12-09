@@ -29,11 +29,11 @@ Publish: true
     FactoryBot.create(:category, name: 'Better Blah Blah')
     res.parse_and_update(content)
   end
-it 'reads the publication date from the h4' do
-  expect(res.published_at&.to_date).to eq Date.new(2017, 1, 1)
-end
 
-  
+  it 'reads the publication date from the h4' do
+    expect(res.published_at&.to_date).to eq Date.new(2017, 1, 1)
+  end
+
   describe 'slugs for duplicate titles' do
     let(:rebuild) { FactoryBot.create(:rebuild) }
     let(:title)   { 'Thank You from the BSSw.io Editorial Team!' }
