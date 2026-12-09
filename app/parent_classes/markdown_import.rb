@@ -75,14 +75,21 @@ class MarkdownImport < GithubImport
   end
 
   def update_date(doc)
+ pp(update_date_h4s: doc.css('h4').map(&:text), has_published_at: has_attribute?('published_at'))
+
     return unless has_attribute?('published_at')
 
     node = doc.css('h4').find { |h| h.text.downcase.include?('publication date') }
     return unless node
 
-    date = Chronic.parse(node.content.split(':').last)
-    update(published_at: date)
-    node.try(:remove)
+    # date = Chronic.parse(node.content.split(':').last)
+    # update(published_at: date)
+    # node.try(:remove)
+date = Chronic.parse(node.content.split(':').last)
+ok = update(published_at: date)
+pp(parsed: date, saved: ok, errors: errors.full_messages, now: published_at)
+node.try(:remove)
+        
   end
 
   def dates(doc, rebuild)

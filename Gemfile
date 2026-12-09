@@ -75,7 +75,7 @@ group :development, :test do
 end
 
 gem 'loofah'
-gem 'nikkou'
+
 gem 'nokogiri'
 
 gem 'redcarpet'

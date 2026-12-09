@@ -32,15 +32,10 @@ class SearchResult < MarkdownImport
   friendly_id :slug_candidates, use: %i[finders slugged scoped], scope: :rebuild_id
 
   def slug_candidates
-    if custom_slug.blank?
-      if honorable_mention
-        'none'
-      else
-        name
-      end
-    else
-      custom_slug
-    end
+    return custom_slug if custom_slug.present?
+    return 'none' if honorable_mention
+
+    [name, "#{name}-#{published_at&.strftime('%Y-%m-%d')}"]
   end
 
   def resolve_friendly_id_conflict(candidates)
