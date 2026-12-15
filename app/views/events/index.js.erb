@@ -2,10 +2,8 @@
 
 
  $("#events").html("<%= escape_javascript render('events', :events => @events)  %>");
+$("#show_more_link").attr("href", '<%= j url_for(page: @current_page + 1, past: params[:past], author: params[:author]) %>');
 
-  $("#show_more_link").attr("href", '<%=
-  show_page(request.fullpath, params[:page] ? params[:page].to_i + 1 : 2)
-  %>');
 
 <% if @current_page == @last_page %>
 $("#more").remove();
