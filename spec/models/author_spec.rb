@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe Author, type: :model do
-  let(:author) { FactoryBot.create(:author, website: 'foobar') }
+  let(:author) { FactoryBot.create(:author, website: 'foobar', rebuild_id: RebuildStatus.displayed_rebuild.id) }
 
   it 'shows a number of blogs' do
     blog = FactoryBot.create(:blog_post, rebuild_id: RebuildStatus.displayed_rebuild.id)
