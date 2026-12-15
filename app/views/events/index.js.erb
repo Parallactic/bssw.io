@@ -2,7 +2,7 @@
 
 
  $("#events").html("<%= escape_javascript render('events', :events => @events)  %>");
-$("#show_more_link").attr("href", '<%= j url_for(page: @current_page + 1, past: params[:past], author: params[:author]) %>');
+$("#show_more_link").attr("href", '<%== j url_for(page: @current_page + 1, past: params[:past], author: params[:author]) %>');
 
 
 <% if @current_page == @last_page %>
